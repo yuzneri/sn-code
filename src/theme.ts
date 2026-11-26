@@ -38,9 +38,10 @@ const editorStyle = EditorView.theme({
   // 既定のキャレット色は黒（ライト）か白（ダーク）の固定値
   '.cm-content': { padding: '0.75rem 0', caretColor: 'var(--sn-stylekit-editor-foreground-color)' },
   '.cm-line': { padding: '0 1rem 0 0.25rem' },
-  // 行番号と折りたたみの印の列。既定は灰色の地と境界線なので、本文の地に溶け込ませ、境目だけ線で示す
+  // 行番号と折りたたみの印の列。既定は灰色の地と境界線なので、本文の地に溶け込ませ、境目だけ線で示す。
+  // 横にスクロールするとこの列の下を本文が通るので、透明にせず本文と同じ色で塗る
   '.cm-gutters': {
-    backgroundColor: 'transparent',
+    backgroundColor: 'var(--sn-stylekit-editor-background-color)',
     borderRight: '1px solid var(--sn-stylekit-border-color)',
     color: 'var(--sn-stylekit-neutral-color)',
   },
