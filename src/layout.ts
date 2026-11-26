@@ -1,9 +1,10 @@
 import { indentLess, indentMore, redo, undo } from '@codemirror/commands'
 import type { Command } from '@codemirror/view'
-import { Check, Copy, createElement, ListIndentDecrease, ListIndentIncrease, Redo2, Search, Undo2, type IconNode } from 'lucide'
+import { Check, ClipboardPaste, Copy, createElement, ListIndentDecrease, ListIndentIncrease, Redo2, Search, Undo2, type IconNode } from 'lucide'
 import { copyText } from './copy'
 import { element } from './dom'
 import { languageNames } from './languages'
+import { canReadClipboard } from './paste'
 
 const MESSAGE_DURATION = 6000
 const COPIED_DURATION = 1500
@@ -13,7 +14,7 @@ const PLAIN_TEXT = ''
 export interface Layout {
   /** CodeMirror を置く要素 */
   readonly editorPane: HTMLElement
-  /** ロック中は編集のボタンと言語の選択を無効にする（全部コピーと検索はできる） */
+  /** ロック中は編集と貼り付けのボタンと言語の選択を無効にする（全部コピーと検索はできる） */
   setLocked(locked: boolean): void
   /** 言語の選択に、ノートの言語を出す。undefined や一覧にない名前は Plain text と出す */
   setLanguage(name: string | undefined): void
@@ -30,9 +31,14 @@ export interface LayoutHandlers {
   onLanguageChange(name: string | undefined): void
   /** 全部コピーで写す文字（今の本文の全体） */
   text(): string
+  /** 貼り付けのボタンで、クリップボードから読んだ文字 */
+  onPaste(text: string): void
 }
 
-/** 上部のバー（左に編集と検索のボタン、右に言語の選択と全部コピー）と、その下のエディタの場所を作る */
+/**
+ * 上部のバー（左から全部コピーと貼り付け、編集と検索のボタン、右端に言語の選択）と、その下のエディタの場所を作る。
+ * 貼り付けのボタンは、クリップボードを読めない環境（paste.ts）では出さない
+ */
 export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layout {
   const toolbar = element('div', 'toolbar')
 
@@ -73,19 +79,29 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
     setTimeout(() => setIcon(copyButton, Copy, 'Copy all'), COPIED_DURATION)
   })
 
+  const pasteButton = toolButton(ClipboardPaste, 'Paste', () => {
+    navigator.clipboard.readText().then(handlers.onPaste, (error: unknown) => {
+      // Firefox と Safari で、確認を断ったときもここに来る
+      console.error('クリップボードを読めませんでした', error)
+      layout.showMessage('Could not read the clipboard')
+    })
+  })
+  pasteButton.hidden = !canReadClipboard()
+
   // 行の中に置く場所はないので、バーの下に重ねて出す
   const message = element('span', 'toolbar-message')
   message.setAttribute('role', 'status')
   let messageTimer: ReturnType<typeof setTimeout> | undefined
 
-  toolbar.append(editBar, languageSelect, copyButton, message)
+  // コピーと貼り付けは編集のボタンと違って横にスクロールさせず、狭い画面でも常に見える左端に置く
+  toolbar.append(copyButton, pasteButton, element('span', 'separator'), editBar, languageSelect, message)
   const editorPane = element('div', 'editor-pane')
   root.append(toolbar, editorPane)
 
   const layout: Layout = {
     editorPane,
     setLocked(locked) {
-      for (const button of editButtons) button.disabled = locked
+      for (const button of [...editButtons, pasteButton]) button.disabled = locked
       languageSelect.disabled = locked
     },
     setLanguage(name) {

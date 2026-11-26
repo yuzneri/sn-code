@@ -22,6 +22,8 @@ export interface CodeEditor {
   run(command: Command): void
   /** 検索・置換のパネルを開く（開いていれば閉じる） */
   toggleSearch(): void
+  /** text を選択範囲に（選んでいなければカーソルの位置に）貼り付ける。キーボードでの貼り付けと同じ編集として扱う。ロック中は何もしない */
+  paste(text: string): void
 }
 
 export interface EditorHandlers {
@@ -108,6 +110,12 @@ export function createEditor(parent: HTMLElement, initial: NoteUpdate, handlers:
       // 開くと検索の欄にフォーカスが移るので、run と違ってエディタにはフォーカスを戻さない
       if (searchPanelOpen(view.state)) closeSearchPanel(view)
       else openSearchPanel(view)
+    },
+    paste(text) {
+      // クリップボードを読む（確認を待つ）間にロックされることがある。CodeMirror 自身の貼り付けも readOnly を確かめる
+      if (view.state.readOnly) return
+      view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true })
+      view.focus()
     },
   }
 }

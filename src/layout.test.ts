@@ -6,6 +6,7 @@ import { createLayout, type LayoutHandlers } from './layout'
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   document.body.replaceChildren()
 })
@@ -17,6 +18,7 @@ function create(text = 'code') {
     onSearch: vi.fn(),
     onLanguageChange: vi.fn(),
     text: () => text,
+    onPaste: vi.fn(),
   } satisfies LayoutHandlers
   const layout = createLayout(root, handlers)
   const select = root.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!
@@ -50,10 +52,10 @@ describe('言語の選択', () => {
 })
 
 describe('ロック', () => {
-  it('ロック中は編集のボタンと言語の選択を無効にし、検索と全部コピーは使える。解除で戻る', () => {
+  it('ロック中は編集と貼り付けのボタンと言語の選択を無効にし、検索と全部コピーは使える。解除で戻る', () => {
     const { layout, select, button } = create()
     layout.setLocked(true)
-    expect(['Undo', 'Redo', 'Outdent', 'Indent'].map((label) => button(label).disabled)).toEqual([true, true, true, true])
+    expect(['Undo', 'Redo', 'Outdent', 'Indent', 'Paste'].map((label) => button(label).disabled)).toEqual([true, true, true, true, true])
     expect(select.disabled).toBe(true)
     expect(button('Find and replace').disabled).toBe(false)
     expect(button('Copy all').disabled).toBe(false)
@@ -104,5 +106,52 @@ describe('編集と検索のボタン', () => {
     for (const label of ['Undo', 'Redo', 'Outdent', 'Indent', 'Find and replace']) button(label).click()
     expect(handlers.onCommand.mock.calls.map(([command]) => command)).toEqual([undo, redo, indentLess, indentMore])
     expect(handlers.onSearch).toHaveBeenCalledOnce()
+  })
+})
+
+/** クリップボードを差し替える。text は読める文字（null なら読み取りを断られる） */
+function stubClipboard(text: string | null) {
+  vi.stubGlobal('navigator', {
+    platform: '',
+    clipboard: {
+      readText: async () => {
+        if (text === null) throw new DOMException('Read permission denied.', 'NotAllowedError')
+        return text
+      },
+    },
+  })
+}
+
+/** 非同期の判定や読み取りが終わるのを待つ */
+const settle = () => new Promise((resolve) => setTimeout(resolve))
+
+describe('貼り付け', () => {
+  it('クリップボードを読める環境ではボタンを出し、押すと読んだ文字を渡す', async () => {
+    stubClipboard('print(1)')
+    const { handlers, button } = create()
+    expect(button('Paste').hidden).toBe(false)
+    button('Paste').click()
+    await settle()
+    expect(handlers.onPaste).toHaveBeenCalledWith('print(1)')
+  })
+
+  it('読めない環境（Permissions Policy で拒否される Chromium 系）ではボタンを出さない', () => {
+    stubClipboard('x')
+    Object.defineProperty(document, 'featurePolicy', { configurable: true, value: { allowsFeature: () => false } })
+    try {
+      expect(create().button('Paste').hidden).toBe(true)
+    } finally {
+      delete (document as { featurePolicy?: unknown }).featurePolicy
+    }
+  })
+
+  it('読めなかったら（確認を断ったなど）メッセージを出し、何も渡さない', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    stubClipboard(null)
+    const { root, handlers, button } = create()
+    button('Paste').click()
+    await settle()
+    expect(root.querySelector('[role=status]')?.textContent).toBe('Could not read the clipboard')
+    expect(handlers.onPaste).not.toHaveBeenCalled()
   })
 })

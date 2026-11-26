@@ -28,6 +28,9 @@ const bridge = connectNote((update) => {
       bridge.saveLanguage(name)
     },
     text: () => editor?.text ?? '',
+    onPaste(text) {
+      editor?.paste(text)
+    },
   })
   layout.setLocked(update.locked)
   layout.setLanguage(update.language)

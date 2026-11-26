@@ -51,7 +51,7 @@ body {
   border-bottom: 1px solid var(--sn-stylekit-border-color);
 }
 
-/* 編集と検索のボタン（layout.ts）。言語の選択と全部コピーを右端に寄せ、幅が足りなければこの部分だけを横にスクロールする */
+/* 編集と検索のボタン（layout.ts）。言語の選択を右端に寄せ、幅が足りなければこの部分だけを横にスクロールする */
 .edit-bar {
   display: flex;
   flex: 1;
@@ -79,6 +79,11 @@ body {
   background: transparent;
   color: var(--sn-stylekit-foreground-color);
   cursor: pointer;
+}
+
+/* display を指定しているので、hidden 属性だけでは隠れない */
+.tool-button[hidden] {
+  display: none;
 }
 
 .tool-button:hover:not(:disabled) {
