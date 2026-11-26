@@ -1,6 +1,6 @@
 {
   "name": "sn-code",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Code snippet editor plugin for Standard Notes",
   "license": "MIT",
   "private": true,
