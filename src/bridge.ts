@@ -15,6 +15,10 @@ export interface NoteBridge {
   save(text: string): void
   /** ノートの言語を保存する。undefined は Plain text */
   saveLanguage(language: string | undefined): void
+  /** ノートの言語の最新の値（届いたものか、自分が保存したもの）。未設定なら undefined */
+  readonly language: string | undefined
+  /** ノートがロックされているか */
+  readonly locked: boolean
 }
 
 // SN はノートごとに iframe を作り直す（NoteView が ComponentViewer をノートの uuid ごとに生成する）ので、
@@ -63,6 +67,12 @@ export function connectNote(onUpdate: (update: NoteUpdate) => void): NoteBridge 
       if (current === undefined) throw new Error('ノートが届く前に言語を保存しようとしました')
       language = next
       send(current)
+    },
+    get language() {
+      return language
+    },
+    get locked() {
+      return isLocked()
     },
   }
 }

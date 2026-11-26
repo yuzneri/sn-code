@@ -15,7 +15,7 @@ function create(language: string | undefined) {
   const parent = document.body.appendChild(document.createElement('div'))
   parents.push(parent)
   const errors: string[] = []
-  const editor = createEditor(parent, { text: 'x = 1', language, locked: false }, { onChange: () => {}, onError: (message) => errors.push(message) })
+  const editor = createEditor(parent, { text: 'x = 1', language, locked: false }, { onChange: () => {}, onError: (message) => errors.push(message), onPasted: () => {} })
   // CodeMirror は、今の言語の名前を本文の要素の data-language に出す
   const highlighted = () => parent.querySelector('.cm-content')?.getAttribute('data-language') ?? null
   return { editor, errors, highlighted }

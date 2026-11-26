@@ -124,6 +124,24 @@ describe('connectNote', () => {
     expect(updates.at(-1)).toEqual({ text: '# changed elsewhere', language: undefined, locked: false })
   })
 
+  it('今の言語は、届いた言語か、その後に自分が保存した言語', () => {
+    const { bridge, receive } = connect()
+    receive('x = 1')
+    expect(bridge.language).toBeUndefined()
+    bridge.saveLanguage('Python')
+    expect(bridge.language).toBe('Python')
+    receive('x = 1', { language: 'Ruby' })
+    expect(bridge.language).toBe('Ruby')
+  })
+
+  it('今のロックの状態を返す', () => {
+    const { bridge, receive } = connect()
+    receive('# a')
+    expect(bridge.locked).toBe(false)
+    fake.locked = () => true
+    expect(bridge.locked).toBe(true)
+  })
+
   it('appData にロックのドメインがない（getter が TypeError を投げる）ノートはロックなしとみなす', () => {
     fake.locked = () => {
       throw new TypeError("Cannot read properties of undefined (reading 'locked')")

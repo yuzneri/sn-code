@@ -31,6 +31,8 @@ export interface EditorHandlers {
   onChange(text: string): void
   /** 言語を読み込めなかったなど、ユーザーに知らせること */
   onError(message: string): void
+  /** 貼り付け（キーボード・長押しのメニュー・貼り付けのボタン）で本文が変わった。intoEmpty は貼り付ける前の本文が空（空白と改行だけを含む）だったか */
+  onPasted(intoEmpty: boolean): void
 }
 
 /** コードを編集するエディタ。行番号を付け、長い行は折り返さずに横にスクロールする */
@@ -59,6 +61,7 @@ export function createEditor(parent: HTMLElement, initial: NoteUpdate, handlers:
         editorTheme,
         EditorView.updateListener.of((update) => {
           if (update.transactions.some(isLocalEdit)) handlers.onChange(update.state.doc.toString())
+          if (update.transactions.some((tr) => tr.docChanged && tr.isUserEvent('input.paste'))) handlers.onPasted(update.startState.doc.toString().trim() === '')
         }),
       ],
     }),
