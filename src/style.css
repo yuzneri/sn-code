@@ -1,0 +1,170 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+/* iOS が、横向きにしたときに字を勝手に大きくしないようにする */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* タッチの端末で、ボタンを続けて押したときに画面が拡大しないようにする（ダブルタップでの拡大を止める） */
+button {
+  touch-action: manipulation;
+}
+
+body {
+  background-color: var(--sn-stylekit-editor-background-color);
+  color: var(--sn-stylekit-editor-foreground-color);
+  font-family: var(--sn-stylekit-sans-serif-font);
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* 全部コピーで、文字を選んで写すための一時的な欄（copy.ts）。見えない位置に置き、スクロールさせない。
+   iOS は 16px 未満の欄にフォーカスすると画面を拡大するので、16px にする */
+.copy-buffer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: none;
+  font-size: 16px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--sn-stylekit-border-color);
+}
+
+/* 編集と検索のボタン（layout.ts）。言語の選択と全部コピーを右端に寄せ、幅が足りなければこの部分だけを横にスクロールする */
+.edit-bar {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.125rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* スクロールバーを隠しているので、右端を薄くして、まだボタンがあることを示す（収まっているときは右端が空いているだけ） */
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+  /* 端までスクロールしたとき、最後のボタンが薄くした部分に重ならないようにする */
+  padding-inline-end: 1.5rem;
+}
+
+.tool-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sn-stylekit-foreground-color);
+  cursor: pointer;
+}
+
+.tool-button:hover:not(:disabled) {
+  background: var(--sn-stylekit-contrast-background-color);
+}
+
+.tool-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.separator {
+  flex-shrink: 0;
+  width: 1px;
+  height: 1.25rem;
+  margin: 0 0.25rem;
+  background: var(--sn-stylekit-border-color);
+}
+
+/* 言語の選択。名前の長い言語（MariaDB SQL など）でボタンを押し出さないよう、幅に上限を付ける */
+.language-select {
+  flex-shrink: 0;
+  max-width: 10rem;
+  height: 2rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--sn-stylekit-border-color);
+  border-radius: 4px;
+  background: var(--sn-stylekit-editor-background-color);
+  color: var(--sn-stylekit-foreground-color);
+  font: inherit;
+  font-size: var(--sn-stylekit-base-font-size);
+  cursor: pointer;
+}
+
+.language-select:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* エラーなどのメッセージ。行の中に置く場所がないので、バーの下に重ねて出す */
+.toolbar-message {
+  position: absolute;
+  top: 100%;
+  right: 0.5rem;
+  z-index: 1;
+  max-width: calc(100% - 1rem);
+  margin-top: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--sn-stylekit-border-color);
+  border-radius: 4px;
+  background: var(--sn-stylekit-background-color);
+  color: var(--sn-stylekit-danger-color);
+  font-size: var(--sn-stylekit-base-font-size);
+  /* 読むだけのものなので、下のエディタへのクリックを遮らない */
+  pointer-events: none;
+}
+
+.toolbar-message:empty {
+  display: none;
+}
+
+.editor-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* iOS は、文字が 16px より小さい入力欄に触ると画面を拡大する（ビューポートで拡大を止めていないため） */
+@media (pointer: coarse) {
+  .cm-panel.cm-search .cm-textfield,
+  .language-select {
+    font-size: 16px;
+  }
+}
+
+/* タッチの端末では、押す場所を大きくする（40px 前後）。CodeMirror の中のもの（折りたたみの印）は theme.ts */
+@media (pointer: coarse) {
+  .tool-button {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .language-select {
+    height: 2.5rem;
+    max-width: 8rem;
+  }
+}

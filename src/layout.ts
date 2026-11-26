@@ -1,0 +1,131 @@
+import { indentLess, indentMore, redo, undo } from '@codemirror/commands'
+import type { Command } from '@codemirror/view'
+import { Check, Copy, createElement, ListIndentDecrease, ListIndentIncrease, Redo2, Search, Undo2, type IconNode } from 'lucide'
+import { copyText } from './copy'
+import { element } from './dom'
+import { languageNames } from './languages'
+
+const MESSAGE_DURATION = 6000
+const COPIED_DURATION = 1500
+// option の value に undefined は入らないので、Plain text は空文字で表す（言語の名前に空文字はない）
+const PLAIN_TEXT = ''
+
+export interface Layout {
+  /** CodeMirror を置く要素 */
+  readonly editorPane: HTMLElement
+  /** ロック中は編集のボタンと言語の選択を無効にする（全部コピーと検索はできる） */
+  setLocked(locked: boolean): void
+  /** 言語の選択に、ノートの言語を出す。undefined や一覧にない名前は Plain text と出す */
+  setLanguage(name: string | undefined): void
+  /** バーの下に短いメッセージ（エラーなど）をしばらく出す */
+  showMessage(message: string): void
+}
+
+export interface LayoutHandlers {
+  /** 編集のボタンが押された */
+  onCommand(command: Command): void
+  /** 検索のボタンが押された */
+  onSearch(): void
+  /** 言語が選ばれた。undefined は Plain text */
+  onLanguageChange(name: string | undefined): void
+  /** 全部コピーで写す文字（今の本文の全体） */
+  text(): string
+}
+
+/** 上部のバー（左に編集と検索のボタン、右に言語の選択と全部コピー）と、その下のエディタの場所を作る */
+export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layout {
+  const toolbar = element('div', 'toolbar')
+
+  // 元に戻す・やり直し・字下げ。スマホのキーボードには Ctrl+Z や Tab がないので、ボタンでもできるようにする
+  const editBar = element('div', 'edit-bar')
+  editBar.setAttribute('role', 'toolbar')
+  editBar.setAttribute('aria-label', 'Editing')
+  const editButtons = [
+    toolButton(Undo2, `Undo (${shortcutPrefix()}Z)`, () => handlers.onCommand(undo)),
+    toolButton(Redo2, `Redo (${isMac() ? '⇧⌘Z' : 'Ctrl+Y'})`, () => handlers.onCommand(redo)),
+    toolButton(ListIndentDecrease, 'Outdent (Shift+Tab)', () => handlers.onCommand(indentLess)),
+    toolButton(ListIndentIncrease, 'Indent (Tab)', () => handlers.onCommand(indentMore)),
+  ]
+  const searchButton = toolButton(Search, `Find and replace (${shortcutPrefix()}F)`, handlers.onSearch)
+  editBar.append(...editButtons, element('span', 'separator'), searchButton)
+
+  const languageSelect = element('select', 'language-select')
+  languageSelect.title = 'Language'
+  languageSelect.setAttribute('aria-label', 'Language')
+  languageSelect.append(new Option('Plain text', PLAIN_TEXT), ...languageNames.map((name) => new Option(name, name)))
+  languageSelect.addEventListener('change', () => {
+    const value = languageSelect.value
+    handlers.onLanguageChange(value === PLAIN_TEXT ? undefined : value)
+  })
+
+  const copyButton = toolButton(Copy, 'Copy all', () => {
+    let copied = false
+    try {
+      copied = copyText(handlers.text())
+    } catch (error) {
+      console.error('コードをコピーできませんでした', error)
+    }
+    if (!copied) {
+      layout.showMessage('Could not copy the code')
+      return
+    }
+    setIcon(copyButton, Check, 'Copied')
+    setTimeout(() => setIcon(copyButton, Copy, 'Copy all'), COPIED_DURATION)
+  })
+
+  // 行の中に置く場所はないので、バーの下に重ねて出す
+  const message = element('span', 'toolbar-message')
+  message.setAttribute('role', 'status')
+  let messageTimer: ReturnType<typeof setTimeout> | undefined
+
+  toolbar.append(editBar, languageSelect, copyButton, message)
+  const editorPane = element('div', 'editor-pane')
+  root.append(toolbar, editorPane)
+
+  const layout: Layout = {
+    editorPane,
+    setLocked(locked) {
+      for (const button of editButtons) button.disabled = locked
+      languageSelect.disabled = locked
+    },
+    setLanguage(name) {
+      languageSelect.value = name !== undefined && languageNames.includes(name) ? name : PLAIN_TEXT
+    },
+    showMessage(text) {
+      clearTimeout(messageTimer)
+      message.textContent = text
+      messageTimer = setTimeout(() => (message.textContent = ''), MESSAGE_DURATION)
+    },
+  }
+  return layout
+}
+
+/** アイコンだけのボタン。label はツールチップと読み上げに使う */
+function toolButton(icon: IconNode, label: string, onClick: () => void): HTMLButtonElement {
+  const button = element('button', 'tool-button')
+  button.type = 'button'
+  setIcon(button, icon, label)
+  // ボタンにフォーカスを移さず、エディタの選択範囲を保つ（検索の欄の初期値は、選択している語になる）
+  button.addEventListener('mousedown', (event) => event.preventDefault())
+  button.addEventListener('click', onClick)
+  return button
+}
+
+/** ボタンのアイコンとラベルを差し替える */
+function setIcon(button: HTMLButtonElement, icon: IconNode, label: string): void {
+  button.title = label
+  button.setAttribute('aria-label', label)
+  button.replaceChildren(createElement(icon, { width: 16, height: 16, 'aria-hidden': 'true' }))
+}
+
+/** ツールチップに書くショートカットの修飾キー（CodeMirror の Mod に当たるキー） */
+function shortcutPrefix(): string {
+  return isMac() ? '⌘' : 'Ctrl+'
+}
+
+/** CodeMirror が Mod を ⌘ として扱う端末か */
+function isMac(): boolean {
+  // navigator.platform は非推奨だが、CodeMirror のキー判定がこれを見ているので合わせる。
+  // userAgent などで判定すると、ツールチップと実際に効くキーが食い違うことがある
+  return /Mac|iPhone|iPad/.test(navigator.platform)
+}

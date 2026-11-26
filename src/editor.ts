@@ -1,0 +1,155 @@
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language'
+import { closeSearchPanel, openSearchPanel, search, searchKeymap, searchPanelOpen } from '@codemirror/search'
+import { Compartment, EditorState, Transaction, type ChangeSpec, type Extension, type TransactionSpec } from '@codemirror/state'
+import { EditorView, keymap, lineNumbers, type Command } from '@codemirror/view'
+import { ChevronDown, ChevronRight, createElement } from 'lucide'
+import type { NoteUpdate } from './bridge'
+import { findLanguage } from './languages'
+import { editorTheme } from './theme'
+
+export interface CodeEditor {
+  readonly text: string
+  /** 外部（他端末など）からの本文・言語の変更とロックの状態を反映する。本文の変更は保存も履歴への追加もしない */
+  update(update: NoteUpdate): void
+  /**
+   * ハイライトする言語を名前（languages.ts）で切り替える。undefined や知らない名前ならハイライトしない。
+   * 言語ごとのパーサーは初めて使うときに読み込むので、読み込み終えるまでは前の言語のまま
+   */
+  setLanguage(name: string | undefined): void
+  /** バーのボタンのコマンドを実行し、エディタにフォーカスを戻す（ボタンから続けて入力できるように） */
+  run(command: Command): void
+  /** 検索・置換のパネルを開く（開いていれば閉じる） */
+  toggleSearch(): void
+}
+
+export interface EditorHandlers {
+  /** ユーザーの編集で本文が変わった */
+  onChange(text: string): void
+  /** 言語を読み込めなかったなど、ユーザーに知らせること */
+  onError(message: string): void
+}
+
+/** コードを編集するエディタ。行番号を付け、長い行は折り返さずに横にスクロールする */
+export function createEditor(parent: HTMLElement, initial: NoteUpdate, handlers: EditorHandlers): CodeEditor {
+  const lock = new Compartment()
+  const languageSlot = new Compartment()
+  const view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc: initial.text,
+      extensions: [
+        lock.of(lockExtension(initial.locked)),
+        languageSlot.of([]),
+        history(),
+        // Tab で字下げする。キーボードだけで抜けるには Esc の後に Tab（CodeMirror の既定の動作）
+        keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
+        lineNumbers(),
+        foldGutter({ markerDOM: foldMarker }),
+        // 長いコードでは、画面に見えている部分しか描かないので、ブラウザの検索では画面の外の文字が見つからない
+        search({ top: true }),
+        bracketMatching(),
+        closeBrackets(),
+        indentOnInput(),
+        // コードに、スマホのキーボードの自動修正（大文字化・引用符の置き換えなど）や綴りの下線が入らないようにする
+        EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
+        editorTheme,
+        EditorView.updateListener.of((update) => {
+          if (update.transactions.some(isLocalEdit)) handlers.onChange(update.state.doc.toString())
+        }),
+      ],
+    }),
+  })
+
+  // 最後に選ばれた言語。読み込みを待つ間に別の言語が選ばれたら、前の読み込みの結果は捨てる
+  let requested: string | undefined
+  const setLanguage = (name: string | undefined) => {
+    if (name === requested) return
+    requested = name
+    const description = findLanguage(name)
+    if (!description) {
+      view.dispatch({ effects: languageSlot.reconfigure([]) })
+      return
+    }
+    description.load().then(
+      (support) => {
+        if (requested === name) view.dispatch({ effects: languageSlot.reconfigure(support) })
+      },
+      (error: unknown) => {
+        console.error(`言語（${description.name}）を読み込めませんでした`, error)
+        if (requested !== name) return
+        // 前の言語のハイライトを残すと、選んだ言語と食い違う。requested も戻し、同じ言語をもう一度選べば読み込み直せるようにする
+        requested = undefined
+        view.dispatch({ effects: languageSlot.reconfigure([]) })
+        handlers.onError(`Could not load ${description.name}`)
+      },
+    )
+  }
+  setLanguage(initial.language)
+
+  return {
+    get text() {
+      return view.state.doc.toString()
+    },
+    update({ text, language, locked }) {
+      view.dispatch({
+        ...(text === undefined ? {} : externalUpdate(view.state, text)),
+        effects: lock.reconfigure(lockExtension(locked)),
+      })
+      setLanguage(language)
+    },
+    setLanguage,
+    run(command) {
+      command(view)
+      view.focus()
+    },
+    toggleSearch() {
+      // 開くと検索の欄にフォーカスが移るので、run と違ってエディタにはフォーカスを戻さない
+      if (searchPanelOpen(view.state)) closeSearchPanel(view)
+      else openSearchPanel(view)
+    },
+  }
+}
+
+/** 折りたたみの印（開いているときは下向き、畳んでいるときは右向きの chevron） */
+function foldMarker(open: boolean): HTMLElement {
+  const marker = document.createElement('span')
+  marker.className = 'cm-foldMarker'
+  marker.title = open ? 'Fold' : 'Unfold'
+  marker.append(createElement(open ? ChevronDown : ChevronRight, { width: 14, height: 14, 'aria-hidden': 'true' }))
+  return marker
+}
+
+/** ロックの状態に応じて、読み取り専用にする拡張 */
+// readOnly だけでは足りない。キーマップのコマンドには readOnly を確かめずに本文を書き換えるものがある。
+// editable を外すと contenteditable でなくなり、キー入力そのものが届かない（選択とコピーはできる）
+export function lockExtension(locked: boolean): Extension {
+  return [EditorState.readOnly.of(locked), EditorView.editable.of(!locked)]
+}
+
+/** 外部からの変更を反映するトランザクション。remote の注釈で保存の対象から外し、undo で巻き戻せないよう履歴にも入れない */
+export function externalUpdate(state: EditorState, text: string): TransactionSpec {
+  return {
+    // エディタは改行を LF にそろえて持つので、届いた本文も同じ規則で読み直してから比べる。CRLF のままだと最初の改行から先がすべて差分になる
+    changes: minimalChange(state.doc.toString(), state.toText(text).toString()),
+    annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
+  }
+}
+
+/** 保存すべき変更か。外部からの変更をそのまま保存すると、親アプリがノートの更新日時を書き換えてしまう */
+export function isLocalEdit(tr: Transaction): boolean {
+  return tr.docChanged && tr.annotation(Transaction.remote) !== true
+}
+
+/** from を to にする変更のうち、共通の先頭と末尾を除いた範囲だけを置き換えるもの。同じなら undefined */
+// 全文を置き換えるとカーソルとスクロール位置が先頭か末尾へ飛ぶので、共通の先頭と末尾を除いた範囲だけを置き換える
+export function minimalChange(from: string, to: string): ChangeSpec | undefined {
+  if (from === to) return undefined
+  const max = Math.min(from.length, to.length)
+  let start = 0
+  while (start < max && from.charCodeAt(start) === to.charCodeAt(start)) start++
+  let end = 0
+  while (end < max - start && from.charCodeAt(from.length - 1 - end) === to.charCodeAt(to.length - 1 - end)) end++
+  return { from: start, to: from.length - end, insert: to.slice(start, to.length - end) }
+}
