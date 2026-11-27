@@ -16,7 +16,7 @@ export interface NoteBridge {
   saveData(values: NoteData): void
   /** ノートごとのデータの最新の値（届いたものか、自分が保存したもの） */
   readonly data: NoteData
-  /** ノートがロックされているか */
+  /** ノートがロックされているか（最後に届いた通知での状態） */
   readonly locked: boolean
 }
 
@@ -26,6 +26,9 @@ export function connectNote(onUpdate: (update: NoteUpdate) => void): NoteBridge 
   // ノートの本文とノートごとのデータの最新の値（届いたものか、自分が保存したもの）。本文はノートが届くまで undefined
   let current: string | undefined
   let data: NoteData = {}
+  // sn-extension-api の locked は、同期完了の再送（購読者に知らせない）で置き換わった手元のノートを読む。再送の中身は保存した時点のもので、
+  // その後にロックしていてもロックなしと読めてしまうので、ロックの変更が必ず届く通知のときの値を持つ
+  let locked = false
 
   // 保存を遅らせると、待っている間に届いた外部変更を古い本文の保存で上書きしてしまう（sn-extension-api は予約した時点のノートを送る）。
   // 0 なら入力のたびにその場で送り、postMessage は順に届くので、古い保存が外部変更を追い越さない
@@ -34,7 +37,7 @@ export function connectNote(onUpdate: (update: NoteUpdate) => void): NoteBridge 
   // ここに届くのは外部からの変更だけ。本文が同じ通知（ロックの切り替え・言語の変更等）でエディタを書き換えるとカーソルが飛ぶので除く。
   // meta はノートの appData[editorIdentifier]（このプラグインのノートごとのデータ）
   snApi.subscribe((text, meta: unknown) => {
-    const locked = isLocked()
+    locked = isLocked()
     data = readNoteData(meta)
     if (text === current) {
       onUpdate({ ...data, locked })
@@ -72,7 +75,7 @@ export function connectNote(onUpdate: (update: NoteUpdate) => void): NoteBridge 
       return data
     },
     get locked() {
-      return isLocked()
+      return locked
     },
   }
 }

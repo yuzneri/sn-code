@@ -142,11 +142,21 @@ describe('connectNote', () => {
     expect(bridge.data.language).toBe('Ruby')
   })
 
-  it('今のロックの状態を返す', () => {
+  it('今のロックの状態は、最後に届いた通知での状態', () => {
     const { bridge, receive } = connect()
     receive('# a')
     expect(bridge.locked).toBe(false)
     fake.locked = () => true
+    receive('# a')
+    expect(bridge.locked).toBe(true)
+  })
+
+  it('同期完了の再送で手元のノートがロックなしに戻っても、ロック中とみなす', () => {
+    const { bridge, receive, echo } = connect()
+    fake.locked = () => true
+    receive('# a')
+    fake.locked = () => false
+    echo('# a')
     expect(bridge.locked).toBe(true)
   })
 
