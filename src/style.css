@@ -123,6 +123,29 @@ body {
   cursor: default;
 }
 
+/* 概要の欄（layout.ts）。ノート一覧に出す文なので、コードでなく本文の書体にする */
+.summary-bar {
+  display: flex;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid var(--sn-stylekit-border-color);
+}
+
+.summary-input {
+  flex: 1;
+  min-width: 0;
+  height: 1.75rem;
+  padding: 0 0.25rem;
+  border: none;
+  background: transparent;
+  color: var(--sn-stylekit-editor-foreground-color);
+  font: inherit;
+  font-size: var(--sn-stylekit-base-font-size);
+}
+
+.summary-input::placeholder {
+  color: var(--sn-stylekit-neutral-color);
+}
+
 /* エラーなどのメッセージ。行の中に置く場所がないので、バーの下に重ねて出す */
 .toolbar-message {
   position: absolute;
@@ -156,7 +179,8 @@ body {
 /* iOS は、文字が 16px より小さい入力欄に触ると画面を拡大する（ビューポートで拡大を止めていないため） */
 @media (pointer: coarse) {
   .cm-panel.cm-search .cm-textfield,
-  .language-select {
+  .language-select,
+  .summary-input {
     font-size: 16px;
   }
 }

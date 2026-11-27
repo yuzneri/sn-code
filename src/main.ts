@@ -15,6 +15,7 @@ const bridge = connectNote((update) => {
     editor.update(update)
     layout.setLocked(update.locked)
     layout.setLanguage(update.language)
+    layout.setSummary(update.summary)
     return
   }
   layout = createLayout(app, {
@@ -29,9 +30,13 @@ const bridge = connectNote((update) => {
     onPaste(text) {
       editor?.paste(text)
     },
+    onSummaryChange(summary) {
+      bridge.saveSummary(summary)
+    },
   })
   layout.setLocked(update.locked)
   layout.setLanguage(update.language)
+  layout.setSummary(update.summary)
   editor = createEditor(layout.editorPane, update, {
     onChange(text) {
       bridge.save(text)

@@ -1,5 +1,5 @@
-/** ノートごとのデータ（appData[editorIdentifier]）に入れる値の名前。language は言語の名前（languages.ts） */
-export type NoteDataKey = 'language'
+/** ノートごとのデータ（appData[editorIdentifier]）に入れる値の名前。language は言語の名前（languages.ts）、summary は概要 */
+export type NoteDataKey = 'language' | 'summary'
 
 /** ノートごとのデータから、key の文字列の値を読む。形が違えば undefined */
 export function readNoteData(data: unknown, key: NoteDataKey): string | undefined {

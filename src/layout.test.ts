@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 上部のバー（createLayout）の、言語の選択・ロック中の無効化・全部コピーの振る舞いを確かめる
+// 上部のバーと概要の欄（createLayout）の、言語の選択・ロック中の無効化・全部コピー・概要の振る舞いを確かめる
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { indentLess, indentMore, redo, undo } from '@codemirror/commands'
 import { createLayout, type LayoutHandlers } from './layout'
@@ -19,15 +19,17 @@ function create(text = 'code') {
     onLanguageChange: vi.fn(),
     text: () => text,
     onPaste: vi.fn(),
+    onSummaryChange: vi.fn(),
   } satisfies LayoutHandlers
   const layout = createLayout(root, handlers)
   const select = root.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!
+  const summary = root.querySelector<HTMLInputElement>('input[aria-label="Summary"]')!
   const button = (label: string) => root.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!
   const choose = (value: string) => {
     select.value = value
     select.dispatchEvent(new Event('change'))
   }
-  return { root, layout, handlers, select, button, choose }
+  return { root, layout, handlers, select, summary, button, choose }
 }
 
 describe('言語の選択', () => {
@@ -153,5 +155,30 @@ describe('貼り付け', () => {
     await settle()
     expect(root.querySelector('[role=status]')?.textContent).toBe('Could not read the clipboard')
     expect(handlers.onPaste).not.toHaveBeenCalled()
+  })
+})
+
+describe('概要', () => {
+  it('ノートの概要を表示し、概要がなければ空にする', () => {
+    const { layout, summary } = create()
+    layout.setSummary('Fibonacci')
+    expect(summary.value).toBe('Fibonacci')
+    layout.setSummary(undefined)
+    expect(summary.value).toBe('')
+  })
+
+  it('書き換えるたびに、欄の文字を渡す', () => {
+    const { handlers, summary } = create()
+    summary.value = 'Fib'
+    summary.dispatchEvent(new Event('input'))
+    expect(handlers.onSummaryChange).toHaveBeenLastCalledWith('Fib')
+  })
+
+  it('ロック中は書き換えられず、解除で戻る', () => {
+    const { layout, summary } = create()
+    layout.setLocked(true)
+    expect(summary.readOnly).toBe(true)
+    layout.setLocked(false)
+    expect(summary.readOnly).toBe(false)
   })
 })

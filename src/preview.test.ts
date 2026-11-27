@@ -13,4 +13,13 @@ describe('previewText', () => {
   it('絵文字を途中で切らない', () => {
     expect(previewText('😀'.repeat(91))).toBe(`${'😀'.repeat(90)}…`)
   })
+
+  it('概要があれば、コードでなく概要を出す（長ければ同じく切る）', () => {
+    expect(previewText('def fib(n):\n    pass', '  Fibonacci  helper ')).toBe('Fibonacci helper')
+    expect(previewText('x', 'y'.repeat(100))).toBe(`${'y'.repeat(90)}…`)
+  })
+
+  it('空白だけの概要はないものとみなし、コードの先頭を出す', () => {
+    expect(previewText('def fib(n):\n    pass', '   ')).toBe('def fib(n): pass')
+  })
 })

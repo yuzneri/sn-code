@@ -9,10 +9,13 @@ import type { NoteUpdate } from './bridge'
 import { findLanguage } from './languages'
 import { editorTheme } from './theme'
 
+/** エディタに反映するノートの変更。概要はバーの下の欄（layout.ts）が出すので、エディタには渡さない */
+export type EditorUpdate = Omit<NoteUpdate, 'summary'>
+
 export interface CodeEditor {
   readonly text: string
   /** 外部（他端末など）からの本文・言語の変更とロックの状態を反映する。本文の変更は保存も履歴への追加もしない */
-  update(update: NoteUpdate): void
+  update(update: EditorUpdate): void
   /**
    * ハイライトする言語を名前（languages.ts）で切り替える。undefined や知らない名前ならハイライトしない。
    * 言語ごとのパーサーは初めて使うときに読み込むので、読み込み終えるまでは前の言語のまま
@@ -36,7 +39,7 @@ export interface EditorHandlers {
 }
 
 /** コードを編集するエディタ。行番号を付け、長い行は折り返さずに横にスクロールする */
-export function createEditor(parent: HTMLElement, initial: NoteUpdate, handlers: EditorHandlers): CodeEditor {
+export function createEditor(parent: HTMLElement, initial: EditorUpdate, handlers: EditorHandlers): CodeEditor {
   const lock = new Compartment()
   const languageSlot = new Compartment()
   const view = new EditorView({

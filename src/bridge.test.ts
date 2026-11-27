@@ -98,6 +98,14 @@ describe('connectNote', () => {
     expect(updates).toEqual([{ text: 'x = 1', language: 'Python', locked: false }])
   })
 
+  it('ノートに保存してある概要を渡し、概要だけが変わった通知でも渡す', () => {
+    const { updates, receive } = connect()
+    receive('x = 1', { summary: 'one' })
+    expect(updates.at(-1)).toEqual({ text: 'x = 1', summary: 'one', language: undefined, locked: false })
+    receive('x = 1', { summary: 'uno' })
+    expect(updates.at(-1)).toEqual({ summary: 'uno', language: undefined, locked: false })
+  })
+
   it('言語だけが変わった通知（他端末で言語を変えた）では、本文を渡さずに言語を渡す', () => {
     const { updates, receive } = connect()
     receive('x = 1', { language: 'Python' })
@@ -238,6 +246,39 @@ describe('connectNote', () => {
       receive('a', { language: 'Some future language' })
       bridge.save('ab')
       expect(lastSent()?.meta).toEqual({ language: 'Some future language' })
+    })
+
+    it('概要の保存は、ほかの値を残して summary を書き、一覧の文を概要から作る。本文は変えない', () => {
+      const { bridge, receive, lastSent } = connect()
+      receive('def fib(n):\n    pass', { language: 'Python', other: 1 })
+      bridge.saveSummary('Fibonacci')
+      expect(lastSent()).toMatchObject({ text: 'def fib(n):\n    pass', meta: { language: 'Python', summary: 'Fibonacci', other: 1 }, preview: 'Fibonacci' })
+    })
+
+    it('概要があれば、本文や言語を保存しても一覧の文は概要のまま', () => {
+      const { bridge, receive, lastSent } = connect()
+      receive('a', { summary: 'note' })
+      bridge.save('ab')
+      expect(lastSent()).toMatchObject({ text: 'ab', meta: { summary: 'note' }, preview: 'note' })
+      bridge.saveLanguage('Go')
+      expect(lastSent()).toMatchObject({ meta: { summary: 'note', language: 'Go' }, preview: 'note' })
+    })
+
+    it('概要を空白だけにすると概要を消し、一覧の文をコードの先頭に戻す', () => {
+      const { bridge, receive, lastSent } = connect()
+      receive('def a():\n    pass', { summary: 'old', language: 'Python' })
+      bridge.saveSummary('  ')
+      expect(lastSent()?.meta).toEqual({ language: 'Python' })
+      expect(lastSent()?.preview).toBe('def a(): pass')
+    })
+
+    it('再送で手元のノートが古い概要に戻っていても、本文の保存は最新の概要を送る', () => {
+      const { bridge, receive, echo, lastSent } = connect()
+      receive('a', { summary: 'old' })
+      bridge.saveSummary('new')
+      echo('a', { summary: 'old' })
+      bridge.save('ab')
+      expect(lastSent()).toMatchObject({ text: 'ab', meta: { summary: 'new' }, preview: 'new' })
     })
 
     it('ほかの端末から届いた言語の変更は、その後の本文の保存でも残す', () => {

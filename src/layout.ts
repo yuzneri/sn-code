@@ -14,10 +14,12 @@ const PLAIN_TEXT = ''
 export interface Layout {
   /** CodeMirror を置く要素 */
   readonly editorPane: HTMLElement
-  /** ロック中は編集と貼り付けのボタンと言語の選択を無効にする（全部コピーと検索はできる） */
+  /** ロック中は編集と貼り付けのボタンと言語の選択を無効にし、概要を書き換えられなくする（全部コピーと検索はできる） */
   setLocked(locked: boolean): void
   /** 言語の選択に、ノートの言語を出す。undefined や一覧にない名前は Plain text と出す */
   setLanguage(name: string | undefined): void
+  /** 概要の欄に、ノートの概要を出す。undefined なら空にする */
+  setSummary(summary: string | undefined): void
   /** バーの下に短いメッセージ（エラーなど）をしばらく出す */
   showMessage(message: string): void
 }
@@ -33,10 +35,12 @@ export interface LayoutHandlers {
   text(): string
   /** 貼り付けのボタンで、クリップボードから読んだ文字 */
   onPaste(text: string): void
+  /** 概要の欄が書き換えられた（1 文字ごと） */
+  onSummaryChange(summary: string): void
 }
 
 /**
- * 上部のバー（左から全部コピーと貼り付け、編集と検索のボタン、右端に言語の選択）と、その下のエディタの場所を作る。
+ * 上部のバー（左から全部コピーと貼り付け、編集と検索のボタン、右端に言語の選択）と、その下の概要の欄とエディタの場所を作る。
  * 貼り付けのボタンは、クリップボードを読めない環境（paste.ts）では出さない
  */
 export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layout {
@@ -95,17 +99,31 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
 
   // コピーと貼り付けは編集のボタンと違って横にスクロールさせず、狭い画面でも常に見える左端に置く
   toolbar.append(copyButton, pasteButton, element('span', 'separator'), editBar, languageSelect, message)
+
+  const summaryInput = element('input', 'summary-input')
+  summaryInput.type = 'text'
+  summaryInput.placeholder = 'Summary (shown in the note list)'
+  summaryInput.setAttribute('aria-label', 'Summary')
+  summaryInput.addEventListener('input', () => handlers.onSummaryChange(summaryInput.value))
+  const summaryBar = element('div', 'summary-bar')
+  summaryBar.append(summaryInput)
+
   const editorPane = element('div', 'editor-pane')
-  root.append(toolbar, editorPane)
+  root.append(toolbar, summaryBar, editorPane)
 
   const layout: Layout = {
     editorPane,
     setLocked(locked) {
       for (const button of [...editButtons, pasteButton]) button.disabled = locked
       languageSelect.disabled = locked
+      // disabled でなく readOnly にして、ロック中も概要を選んでコピーできるようにする
+      summaryInput.readOnly = locked
     },
     setLanguage(name) {
       languageSelect.value = name !== undefined && languageNames.includes(name) ? name : PLAIN_TEXT
+    },
+    setSummary(summary) {
+      summaryInput.value = summary ?? ''
     },
     showMessage(text) {
       clearTimeout(messageTimer)
