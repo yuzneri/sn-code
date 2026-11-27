@@ -20,16 +20,18 @@ function create(text = 'code') {
     text: () => text,
     onPaste: vi.fn(),
     onSummaryChange: vi.fn(),
+    onIndentChange: vi.fn(),
   } satisfies LayoutHandlers
   const layout = createLayout(root, handlers)
   const select = root.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!
   const summary = root.querySelector<HTMLInputElement>('input[aria-label="Summary"]')!
+  const indent = root.querySelector<HTMLSelectElement>('select[aria-label="Indentation"]')!
   const button = (label: string) => root.querySelector<HTMLButtonElement>(`button[aria-label^="${label}"]`)!
   const choose = (value: string) => {
     select.value = value
     select.dispatchEvent(new Event('change'))
   }
-  return { root, layout, handlers, select, summary, button, choose }
+  return { root, layout, handlers, select, summary, indent, button, choose }
 }
 
 describe('言語の選択', () => {
@@ -54,16 +56,18 @@ describe('言語の選択', () => {
 })
 
 describe('ロック', () => {
-  it('ロック中は編集と貼り付けのボタンと言語の選択を無効にし、検索と全部コピーは使える。解除で戻る', () => {
-    const { layout, select, button } = create()
+  it('ロック中は編集と貼り付けのボタンと言語と字下げの選択を無効にし、検索と全部コピーは使える。解除で戻る', () => {
+    const { layout, select, indent, button } = create()
     layout.setLocked(true)
     expect(['Undo', 'Redo', 'Outdent', 'Indent', 'Paste'].map((label) => button(label).disabled)).toEqual([true, true, true, true, true])
     expect(select.disabled).toBe(true)
+    expect(indent.disabled).toBe(true)
     expect(button('Find and replace').disabled).toBe(false)
     expect(button('Copy all').disabled).toBe(false)
     layout.setLocked(false)
     expect(button('Undo').disabled).toBe(false)
     expect(select.disabled).toBe(false)
+    expect(indent.disabled).toBe(false)
   })
 })
 
@@ -183,5 +187,21 @@ describe('概要', () => {
     expect(summary.readOnly).toBe(true)
     layout.setLocked(false)
     expect(summary.readOnly).toBe(false)
+  })
+})
+
+describe('字下げの選択', () => {
+  it('スペースとタブの、幅 2・4・8 を選べる', () => {
+    const { indent } = create()
+    expect([...indent.options].map((option) => option.text)).toEqual(['Spaces: 2', 'Spaces: 4', 'Spaces: 8', 'Tabs: 2', 'Tabs: 4', 'Tabs: 8'])
+  })
+
+  it('選ぶと字下げの設定を渡し、今の設定を表示できる', () => {
+    const { layout, handlers, indent } = create()
+    indent.selectedIndex = [...indent.options].findIndex((option) => option.text === 'Tabs: 8')
+    indent.dispatchEvent(new Event('change'))
+    expect(handlers.onIndentChange).toHaveBeenLastCalledWith({ unit: 'tab', width: 8 })
+    layout.setIndent({ unit: 'space', width: 4 })
+    expect(indent.selectedOptions[0].text).toBe('Spaces: 4')
   })
 })

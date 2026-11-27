@@ -103,8 +103,19 @@ body {
   background: var(--sn-stylekit-border-color);
 }
 
+/* 字下げの選択（layout.ts）。編集のボタンの列の末尾に置き、幅が足りるときは右に寄せて言語の選択と並べる */
+.view-settings {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.125rem;
+  margin-inline-start: auto;
+  padding-inline-start: 0.5rem;
+}
+
 /* 言語の選択。名前の長い言語（MariaDB SQL など）でボタンを押し出さないよう、幅に上限を付ける */
-.language-select {
+.language-select,
+.indent-select {
   flex-shrink: 0;
   max-width: 10rem;
   height: 2rem;
@@ -118,7 +129,8 @@ body {
   cursor: pointer;
 }
 
-.language-select:disabled {
+.language-select:disabled,
+.indent-select:disabled {
   opacity: 0.35;
   cursor: default;
 }
@@ -180,6 +192,7 @@ body {
 @media (pointer: coarse) {
   .cm-panel.cm-search .cm-textfield,
   .language-select,
+  .indent-select,
   .summary-input {
     font-size: 16px;
   }
@@ -192,7 +205,8 @@ body {
     height: 2.5rem;
   }
 
-  .language-select {
+  .language-select,
+  .indent-select {
     height: 2.5rem;
     max-width: 8rem;
   }

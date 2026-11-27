@@ -3,6 +3,7 @@ import type { Command } from '@codemirror/view'
 import { Check, ClipboardPaste, Copy, createElement, ListIndentDecrease, ListIndentIncrease, Redo2, Search, Undo2, type IconNode } from 'lucide'
 import { copyText } from './copy'
 import { element } from './dom'
+import { INDENT_WIDTHS, type Indent } from './indent'
 import { languageNames } from './languages'
 import { canReadClipboard } from './paste'
 
@@ -14,10 +15,12 @@ const PLAIN_TEXT = ''
 export interface Layout {
   /** CodeMirror を置く要素 */
   readonly editorPane: HTMLElement
-  /** ロック中は編集と貼り付けのボタンと言語の選択を無効にし、概要を書き換えられなくする（全部コピーと検索はできる） */
+  /** ロック中は編集と貼り付けのボタンと言語と字下げの選択を無効にし、概要を書き換えられなくする（全部コピーと検索はできる） */
   setLocked(locked: boolean): void
   /** 言語の選択に、ノートの言語を出す。undefined や一覧にない名前は Plain text と出す */
   setLanguage(name: string | undefined): void
+  /** 字下げの選択に、今の字下げの設定を出す */
+  setIndent(indent: Indent): void
   /** 概要の欄に、ノートの概要を出す。undefined なら空にする */
   setSummary(summary: string | undefined): void
   /** バーの下に短いメッセージ（エラーなど）をしばらく出す */
@@ -35,12 +38,14 @@ export interface LayoutHandlers {
   text(): string
   /** 貼り付けのボタンで、クリップボードから読んだ文字 */
   onPaste(text: string): void
+  /** 字下げの設定が選ばれた */
+  onIndentChange(indent: Indent): void
   /** 概要の欄が書き換えられた（1 文字ごと）。空白だけなら undefined（概要なし。一覧にはコードの先頭を出す） */
   onSummaryChange(summary: string | undefined): void
 }
 
 /**
- * 上部のバー（左から全部コピーと貼り付け、編集と検索のボタン、右端に言語の選択）と、その下の概要の欄とエディタの場所を作る。
+ * 上部のバー（左から全部コピーと貼り付け、編集と検索のボタン、右端に字下げと言語の選択）と、その下の概要の欄とエディタの場所を作る。
  * 貼り付けのボタンは、クリップボードを読めない環境（paste.ts）では出さない
  */
 export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layout {
@@ -57,7 +62,18 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
     toolButton(ListIndentIncrease, 'Indent (Tab)', () => handlers.onCommand(indentMore)),
   ]
   const searchButton = toolButton(Search, `Find and replace (${shortcutPrefix()}F)`, handlers.onSearch)
-  editBar.append(...editButtons, element('span', 'separator'), searchButton)
+  // 字下げの種類と幅を 1 つの選択にまとめ、狭い画面でも幅を取らないようにする
+  const indentSelect = element('select', 'indent-select')
+  indentSelect.title = 'Indentation'
+  indentSelect.setAttribute('aria-label', 'Indentation')
+  for (const unit of ['space', 'tab'] as const) {
+    for (const width of INDENT_WIDTHS) indentSelect.append(new Option(`${unit === 'tab' ? 'Tabs' : 'Spaces'}: ${width}`, indentValue({ unit, width })))
+  }
+  indentSelect.addEventListener('change', () => handlers.onIndentChange(parseIndentValue(indentSelect.value)))
+  // 言語の選択と並べて見せるが、狭い画面では編集のボタンと一緒に横にスクロールさせ、言語の選択の位置を変えない
+  const viewSettings = element('div', 'view-settings')
+  viewSettings.append(indentSelect)
+  editBar.append(...editButtons, element('span', 'separator'), searchButton, viewSettings)
 
   const languageSelect = element('select', 'language-select')
   languageSelect.title = 'Language'
@@ -116,11 +132,15 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
     setLocked(locked) {
       for (const button of [...editButtons, pasteButton]) button.disabled = locked
       languageSelect.disabled = locked
+      indentSelect.disabled = locked
       // disabled でなく readOnly にして、ロック中も概要を選んでコピーできるようにする
       summaryInput.readOnly = locked
     },
     setLanguage(name) {
       languageSelect.value = name !== undefined && languageNames.includes(name) ? name : PLAIN_TEXT
+    },
+    setIndent(indent) {
+      indentSelect.value = indentValue(indent)
     },
     setSummary(summary) {
       summaryInput.value = summary ?? ''
@@ -132,6 +152,17 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
     },
   }
   return layout
+}
+
+/** 字下げの選択の option の value（例 space-4） */
+function indentValue({ unit, width }: Indent): string {
+  return `${unit}-${width}`
+}
+
+/** indentValue で作った value を、字下げの設定に戻す */
+function parseIndentValue(value: string): Indent {
+  const [unit, width] = value.split('-')
+  return { unit: unit as Indent['unit'], width: Number(width) as Indent['width'] }
 }
 
 /** アイコンだけのボタン。label はツールチップと読み上げに使う */

@@ -1,16 +1,17 @@
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language'
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
 import { closeSearchPanel, openSearchPanel, search, searchKeymap, searchPanelOpen } from '@codemirror/search'
 import { Compartment, EditorState, Transaction, type ChangeSpec, type Extension, type TransactionSpec } from '@codemirror/state'
 import { EditorView, keymap, lineNumbers, type Command } from '@codemirror/view'
 import { ChevronDown, ChevronRight, createElement } from 'lucide'
 import type { NoteUpdate } from './bridge'
+import type { Indent } from './indent'
 import { findLanguage } from './languages'
 import { editorTheme } from './theme'
 
-/** エディタに反映するノートの変更。概要はバーの下の欄（layout.ts）が出すので、エディタには渡さない */
-export type EditorUpdate = Omit<NoteUpdate, 'summary'>
+/** エディタに反映するノートの変更。概要はバーの下の欄（layout.ts）が出し、字下げは本文から推すこともあるので setIndent で渡す */
+export type EditorUpdate = Pick<NoteUpdate, 'text' | 'language' | 'locked'>
 
 export interface CodeEditor {
   readonly text: string
@@ -25,6 +26,8 @@ export interface CodeEditor {
   run(command: Command): void
   /** 検索・置換のパネルを開く（開いていれば閉じる） */
   toggleSearch(): void
+  /** これから打つ字下げとタブの見た目の幅を変える。すでにある字下げは書き換えない */
+  setIndent(indent: Indent): void
   /** text を選択範囲に（選んでいなければカーソルの位置に）貼り付ける。キーボードでの貼り付けと同じ編集として扱う。ロック中は何もしない */
   paste(text: string): void
 }
@@ -42,6 +45,7 @@ export interface EditorHandlers {
 export function createEditor(parent: HTMLElement, initial: EditorUpdate, handlers: EditorHandlers): CodeEditor {
   const lock = new Compartment()
   const languageSlot = new Compartment()
+  const indentSlot = new Compartment()
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -49,6 +53,7 @@ export function createEditor(parent: HTMLElement, initial: EditorUpdate, handler
       extensions: [
         lock.of(lockExtension(initial.locked)),
         languageSlot.of([]),
+        indentSlot.of([]),
         history(),
         // Tab で字下げする。キーボードだけで抜けるには Esc の後に Tab（CodeMirror の既定の動作）
         keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
@@ -117,6 +122,9 @@ export function createEditor(parent: HTMLElement, initial: EditorUpdate, handler
       if (searchPanelOpen(view.state)) closeSearchPanel(view)
       else openSearchPanel(view)
     },
+    setIndent(indent) {
+      view.dispatch({ effects: indentSlot.reconfigure(indentExtension(indent)) })
+    },
     paste(text) {
       // クリップボードを読む（確認を待つ）間にロックされることがある。CodeMirror 自身の貼り付けも readOnly を確かめる
       if (view.state.readOnly) return
@@ -133,6 +141,11 @@ function foldMarker(open: boolean): HTMLElement {
   marker.title = open ? 'Fold' : 'Unfold'
   marker.append(createElement(open ? ChevronDown : ChevronRight, { width: 14, height: 14, 'aria-hidden': 'true' }))
   return marker
+}
+
+/** 字下げの設定の拡張。タブの見た目の幅も字下げの幅にそろえる（タブで字下げしたときの 1 段の幅になる） */
+export function indentExtension({ unit, width }: Indent): Extension {
+  return [indentUnit.of(unit === 'tab' ? '\t' : ' '.repeat(width)), EditorState.tabSize.of(width)]
 }
 
 /** ロックの状態に応じて、読み取り専用にする拡張 */

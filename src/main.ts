@@ -2,12 +2,15 @@ import 'sn-extension-api/dist/sn.min.css'
 import './style.css'
 import { connectNote } from './bridge'
 import { detectLanguage } from './detect'
+import { detectIndent, type Indent } from './indent'
 import { createEditor, type CodeEditor } from './editor'
 import { createLayout, type Layout } from './layout'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 let editor: CodeEditor | undefined
 let layout: Layout | undefined
+// 表示している字下げの設定。未設定のノートで推した値を、打っている間は変えずに使い続けるために持つ
+let shownIndent: Indent | undefined
 
 // エディタは最初のノートを受け取ってから作る。受け取る前に入力されると、sn-extension-api がノートのない状態で保存しようとして例外を投げる
 const bridge = connectNote((update) => {
@@ -16,6 +19,7 @@ const bridge = connectNote((update) => {
     layout.setLocked(update.locked)
     layout.setLanguage(update.language)
     layout.setSummary(update.summary)
+    showIndent(update.text !== undefined)
     return
   }
   layout = createLayout(app, {
@@ -33,6 +37,10 @@ const bridge = connectNote((update) => {
     onSummaryChange(summary) {
       bridge.saveData({ summary })
     },
+    onIndentChange(indent) {
+      bridge.saveData({ indent })
+      showIndent(false)
+    },
   })
   layout.setLocked(update.locked)
   layout.setLanguage(update.language)
@@ -44,9 +52,26 @@ const bridge = connectNote((update) => {
     onError(message) {
       layout?.showMessage(message)
     },
-    onPasted: detectPastedLanguage,
+    onPasted(intoEmpty) {
+      if (intoEmpty) showIndent(true)
+      detectPastedLanguage(intoEmpty)
+    },
   })
+  showIndent(true)
 })
+
+/**
+ * ノートの字下げの設定をエディタと選択に反映する。未設定なら本文から推す（保存はしない）。
+ * 推し直すのは redetect のとき（開いたとき・外から本文が変わったとき・空のノートに貼り付けたとき）だけ。
+ * 打つたびに推し直すと、入力の途中で字下げの単位が変わってしまう
+ */
+function showIndent(redetect: boolean): void {
+  if (!editor || !layout) return
+  const indent = bridge.data.indent ?? (redetect || !shownIndent ? detectIndent(editor.text) : shownIndent)
+  shownIndent = indent
+  editor.setIndent(indent)
+  layout.setIndent(indent)
+}
 
 /** ノートの言語を変え、ハイライトと言語の選択の表示をそろえて保存する。undefined は Plain text */
 function chooseLanguage(name: string | undefined): void {

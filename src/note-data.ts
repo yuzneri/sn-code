@@ -1,9 +1,13 @@
+import { readIndent, type Indent } from './indent'
+
 /** ノートごとのデータ（appData[editorIdentifier]）に置く、このプラグインの値。どれも、ないときは未設定 */
 export interface NoteData {
   /** 言語の名前（languages.ts） */
   language?: string
   /** 概要（ノート一覧に出す文） */
   summary?: string
+  /** 字下げの設定。未設定なら本文から推す（保存はしない） */
+  indent?: Indent
 }
 
 type NoteDataKey = keyof NoteData
@@ -12,6 +16,7 @@ type NoteDataKey = keyof NoteData
 const readers: { [K in NoteDataKey]-?: (value: unknown) => NoteData[K] } = {
   language: readString,
   summary: readString,
+  indent: readIndent,
 }
 
 const noteDataKeys = Object.keys(readers) as NoteDataKey[]
@@ -39,9 +44,13 @@ export function withNoteData(data: unknown, changes: NoteData): Record<string, u
 
 /** next のうち、current と値が違うものだけ（消えた値は undefined として含める）。違いがなければ undefined */
 export function changedNoteData(current: NoteData, next: NoteData): NoteData | undefined {
-  // 値は JSON に入る形（文字列・真偽値・その組み合わせ）なので、JSON の文字列で比べられる
-  const changed = noteDataKeys.filter((key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]))
+  const changed = noteDataKeys.filter((key) => toJson(current[key]) !== toJson(next[key]))
   return changed.length === 0 ? undefined : (Object.fromEntries(changed.map((key) => [key, next[key]])) as NoteData)
+}
+
+/** 比べるための JSON の文字列。値は JSON に入る形（文字列・真偽値・入れ子のないオブジェクト）で、オブジェクトはキーの順をそろえる */
+function toJson(value: unknown): string | undefined {
+  return typeof value === 'object' && value !== null ? JSON.stringify(value, Object.keys(value).sort()) : JSON.stringify(value)
 }
 
 function readString(value: unknown): string | undefined {

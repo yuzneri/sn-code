@@ -3,7 +3,11 @@ import { changedNoteData, readNoteData, withNoteData } from './note-data'
 
 describe('readNoteData', () => {
   it('ノートごとのデータから、このプラグインの値を読む', () => {
-    expect(readNoteData({ language: 'Python', summary: 'fib', other: 1 })).toEqual({ language: 'Python', summary: 'fib' })
+    expect(readNoteData({ language: 'Python', summary: 'fib', indent: { unit: 'space', width: 4 }, other: 1 })).toEqual({
+      language: 'Python',
+      summary: 'fib',
+      indent: { unit: 'space', width: 4 },
+    })
   })
 
   it.each([[undefined], [null], ['Python'], [{}], [{ language: 1 }]])('形が違う値は読まない（%j）', (data) => {
@@ -38,8 +42,10 @@ describe('changedNoteData', () => {
     expect(removed).toHaveProperty('language', undefined)
   })
 
-  it('違いがなければ undefined', () => {
+  it('違いがなければ undefined（オブジェクトの値は、キーの順が違っても同じ）', () => {
     expect(changedNoteData({ language: 'Go' }, { language: 'Go' })).toBeUndefined()
+    expect(changedNoteData({ indent: { unit: 'tab', width: 4 } }, { indent: { width: 4, unit: 'tab' } })).toBeUndefined()
+    expect(changedNoteData({ indent: { unit: 'tab', width: 4 } }, { indent: { unit: 'tab', width: 8 } })).toEqual({ indent: { unit: 'tab', width: 8 } })
     expect(changedNoteData({}, {})).toBeUndefined()
   })
 })
