@@ -167,11 +167,14 @@ describe('概要', () => {
     expect(summary.value).toBe('')
   })
 
-  it('書き換えるたびに、欄の文字を渡す', () => {
+  it('書き換えるたびに欄の文字を渡し、空白だけなら undefined を渡す', () => {
     const { handlers, summary } = create()
     summary.value = 'Fib'
     summary.dispatchEvent(new Event('input'))
     expect(handlers.onSummaryChange).toHaveBeenLastCalledWith('Fib')
+    summary.value = '  '
+    summary.dispatchEvent(new Event('input'))
+    expect(handlers.onSummaryChange).toHaveBeenLastCalledWith(undefined)
   })
 
   it('ロック中は書き換えられず、解除で戻る', () => {

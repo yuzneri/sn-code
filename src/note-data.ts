@@ -1,16 +1,53 @@
-/** ノートごとのデータ（appData[editorIdentifier]）に入れる値の名前。language は言語の名前（languages.ts）、summary は概要 */
-export type NoteDataKey = 'language' | 'summary'
+/** ノートごとのデータ（appData[editorIdentifier]）に置く、このプラグインの値。どれも、ないときは未設定 */
+export interface NoteData {
+  /** 言語の名前（languages.ts） */
+  language?: string
+  /** 概要（ノート一覧に出す文） */
+  summary?: string
+}
 
-/** ノートごとのデータから、key の文字列の値を読む。形が違えば undefined */
-export function readNoteData(data: unknown, key: NoteDataKey): string | undefined {
-  if (typeof data !== 'object' || data === null) return undefined
-  const value = (data as Record<string, unknown>)[key]
+type NoteDataKey = keyof NoteData
+
+// 値ごとの読み方。形が違う値（ほかの版が書いたものなど）は undefined（未設定）とみなす
+const readers: { [K in NoteDataKey]-?: (value: unknown) => NoteData[K] } = {
+  language: readString,
+  summary: readString,
+}
+
+const noteDataKeys = Object.keys(readers) as NoteDataKey[]
+
+/** ノートごとのデータから、このプラグインの値を読む */
+export function readNoteData(data: unknown): NoteData {
+  const record = asRecord(data)
+  const values: Record<string, unknown> = {}
+  for (const key of noteDataKeys) {
+    const value = readers[key](record[key])
+    if (value !== undefined) values[key] = value
+  }
+  return values as NoteData
+}
+
+/** changes にある名前の値を書き換えたノートごとのデータ。値が undefined の名前は消す。ほかの値は残し、元のデータは変えない */
+export function withNoteData(data: unknown, changes: NoteData): Record<string, unknown> {
+  const result = { ...asRecord(data) }
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) delete result[key]
+    else result[key] = value
+  }
+  return result
+}
+
+/** next のうち、current と値が違うものだけ（消えた値は undefined として含める）。違いがなければ undefined */
+export function changedNoteData(current: NoteData, next: NoteData): NoteData | undefined {
+  // 値は JSON に入る形（文字列・真偽値・その組み合わせ）なので、JSON の文字列で比べられる
+  const changed = noteDataKeys.filter((key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]))
+  return changed.length === 0 ? undefined : (Object.fromEntries(changed.map((key) => [key, next[key]])) as NoteData)
+}
+
+function readString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-/** key の値を書き換えたノートごとのデータ。ほかの値は残し、元のデータは変えない。value が undefined なら key の値を消す */
-export function withNoteData(data: unknown, key: NoteDataKey, value: string | undefined): Record<string, unknown> {
-  const rest = typeof data === 'object' && data !== null ? { ...(data as Record<string, unknown>) } : {}
-  delete rest[key]
-  return value === undefined ? rest : { ...rest, [key]: value }
+function asRecord(data: unknown): Record<string, unknown> {
+  return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {}
 }

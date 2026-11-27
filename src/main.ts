@@ -31,7 +31,7 @@ const bridge = connectNote((update) => {
       editor?.paste(text)
     },
     onSummaryChange(summary) {
-      bridge.saveSummary(summary)
+      bridge.saveData({ summary })
     },
   })
   layout.setLocked(update.locked)
@@ -52,7 +52,7 @@ const bridge = connectNote((update) => {
 function chooseLanguage(name: string | undefined): void {
   editor?.setLanguage(name)
   layout?.setLanguage(name)
-  bridge.saveLanguage(name)
+  bridge.saveData({ language: name })
 }
 
 /**
@@ -61,11 +61,11 @@ function chooseLanguage(name: string | undefined): void {
  * （どちらも言語の値がない）。空でなければ、Plain text を選んだ後の貼り付けで言語が変わってしまう
  */
 function detectPastedLanguage(intoEmpty: boolean): void {
-  if (!editor || !intoEmpty || bridge.language !== undefined) return
+  if (!editor || !intoEmpty || bridge.data.language !== undefined) return
   detectLanguage(editor.text).then(
     (name) => {
       // 推している間に、手で言語を選んだりロックされたりしていたら、そちらを優先する
-      if (name !== undefined && bridge.language === undefined && !bridge.locked) chooseLanguage(name)
+      if (name !== undefined && bridge.data.language === undefined && !bridge.locked) chooseLanguage(name)
     },
     // 推定はユーザーが頼んだ操作ではないので、失敗（オフラインで読み込めないなど）を画面には出さない
     (error: unknown) => console.error('言語を推定できませんでした', error),

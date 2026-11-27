@@ -135,11 +135,11 @@ describe('connectNote', () => {
   it('今の言語は、届いた言語か、その後に自分が保存した言語', () => {
     const { bridge, receive } = connect()
     receive('x = 1')
-    expect(bridge.language).toBeUndefined()
-    bridge.saveLanguage('Python')
-    expect(bridge.language).toBe('Python')
+    expect(bridge.data.language).toBeUndefined()
+    bridge.saveData({ language: 'Python' })
+    expect(bridge.data.language).toBe('Python')
     receive('x = 1', { language: 'Ruby' })
-    expect(bridge.language).toBe('Ruby')
+    expect(bridge.data.language).toBe('Ruby')
   })
 
   it('今のロックの状態を返す', () => {
@@ -183,16 +183,16 @@ describe('connectNote', () => {
     it('言語の保存は、ノートごとのデータのほかの値を残して language だけを書き換え、本文は変えない', () => {
       const { bridge, receive, lastSent } = connect()
       receive('x', { language: 'Go', other: 1 })
-      bridge.saveLanguage('Rust')
+      bridge.saveData({ language: 'Rust' })
       expect(lastSent()).toMatchObject({ text: 'x', meta: { language: 'Rust', other: 1 } })
-      bridge.saveLanguage(undefined)
+      bridge.saveData({ language: undefined })
       expect(lastSent()?.meta).toEqual({ other: 1 })
     })
 
     it('開いてすぐ言語だけを変えても、一覧の文は previewText の形で送る（sn-extension-api の既定の形にしない）', () => {
       const { bridge, receive, lastSent } = connect()
       receive('a\n  b')
-      bridge.saveLanguage('Go')
+      bridge.saveData({ language: 'Go' })
       expect(lastSent()?.preview).toBe('a b')
     })
 
@@ -201,14 +201,14 @@ describe('connectNote', () => {
       receive('a')
       bridge.save('ab')
       echo('a')
-      bridge.saveLanguage('Python')
+      bridge.saveData({ language: 'Python' })
       expect(lastSent()).toMatchObject({ text: 'ab', meta: { language: 'Python' }, preview: 'ab' })
     })
 
     it('再送で手元のノートが古い言語に戻っていても、本文の保存は最新の言語を送る', () => {
       const { bridge, receive, echo, lastSent } = connect()
       receive('a', { language: 'Go' })
-      bridge.saveLanguage('Rust')
+      bridge.saveData({ language: 'Rust' })
       echo('a', { language: 'Go' })
       bridge.save('ab')
       expect(lastSent()).toMatchObject({ text: 'ab', meta: { language: 'Rust' } })
@@ -226,9 +226,9 @@ describe('connectNote', () => {
     it('再送で手元のノートが古い言語になった後、言語をその古い言語に戻しても、保存を送る', () => {
       const { bridge, receive, echo, lastSent } = connect()
       receive('a', { language: 'Go' })
-      bridge.saveLanguage('Rust')
+      bridge.saveData({ language: 'Rust' })
       echo('a', { language: 'Go' })
-      bridge.saveLanguage('Go')
+      bridge.saveData({ language: 'Go' })
       expect(lastSent()?.meta).toEqual({ language: 'Go' })
       expect(fake.sent).toHaveLength(2)
     })
@@ -237,8 +237,15 @@ describe('connectNote', () => {
       const { bridge, receive } = connect()
       receive('a', { language: 'Go' })
       bridge.save('ab')
-      bridge.saveLanguage('Rust')
+      bridge.saveData({ language: 'Rust' })
       expect(fake.sent).toHaveLength(2)
+    })
+
+    it('読めない形の値（ほかの版が書いたものなど）は、ほかの値を保存しても残す', () => {
+      const { bridge, receive, lastSent } = connect()
+      receive('a', { language: 1 })
+      bridge.saveData({ summary: 'note' })
+      expect(lastSent()?.meta).toEqual({ language: 1, summary: 'note' })
     })
 
     it('ほかの端末で入れた、知らない名前の言語を、本文の保存で書き換えない', () => {
@@ -251,7 +258,7 @@ describe('connectNote', () => {
     it('概要の保存は、ほかの値を残して summary を書き、一覧の文を概要から作る。本文は変えない', () => {
       const { bridge, receive, lastSent } = connect()
       receive('def fib(n):\n    pass', { language: 'Python', other: 1 })
-      bridge.saveSummary('Fibonacci')
+      bridge.saveData({ summary: 'Fibonacci' })
       expect(lastSent()).toMatchObject({ text: 'def fib(n):\n    pass', meta: { language: 'Python', summary: 'Fibonacci', other: 1 }, preview: 'Fibonacci' })
     })
 
@@ -260,14 +267,14 @@ describe('connectNote', () => {
       receive('a', { summary: 'note' })
       bridge.save('ab')
       expect(lastSent()).toMatchObject({ text: 'ab', meta: { summary: 'note' }, preview: 'note' })
-      bridge.saveLanguage('Go')
+      bridge.saveData({ language: 'Go' })
       expect(lastSent()).toMatchObject({ meta: { summary: 'note', language: 'Go' }, preview: 'note' })
     })
 
-    it('概要を空白だけにすると概要を消し、一覧の文をコードの先頭に戻す', () => {
+    it('概要を消すと、一覧の文をコードの先頭に戻す', () => {
       const { bridge, receive, lastSent } = connect()
       receive('def a():\n    pass', { summary: 'old', language: 'Python' })
-      bridge.saveSummary('  ')
+      bridge.saveData({ summary: undefined })
       expect(lastSent()?.meta).toEqual({ language: 'Python' })
       expect(lastSent()?.preview).toBe('def a(): pass')
     })
@@ -275,7 +282,7 @@ describe('connectNote', () => {
     it('再送で手元のノートが古い概要に戻っていても、本文の保存は最新の概要を送る', () => {
       const { bridge, receive, echo, lastSent } = connect()
       receive('a', { summary: 'old' })
-      bridge.saveSummary('new')
+      bridge.saveData({ summary: 'new' })
       echo('a', { summary: 'old' })
       bridge.save('ab')
       expect(lastSent()).toMatchObject({ text: 'ab', meta: { summary: 'new' }, preview: 'new' })

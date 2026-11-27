@@ -35,8 +35,8 @@ export interface LayoutHandlers {
   text(): string
   /** 貼り付けのボタンで、クリップボードから読んだ文字 */
   onPaste(text: string): void
-  /** 概要の欄が書き換えられた（1 文字ごと） */
-  onSummaryChange(summary: string): void
+  /** 概要の欄が書き換えられた（1 文字ごと）。空白だけなら undefined（概要なし。一覧にはコードの先頭を出す） */
+  onSummaryChange(summary: string | undefined): void
 }
 
 /**
@@ -104,7 +104,7 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
   summaryInput.type = 'text'
   summaryInput.placeholder = 'Summary (shown in the note list)'
   summaryInput.setAttribute('aria-label', 'Summary')
-  summaryInput.addEventListener('input', () => handlers.onSummaryChange(summaryInput.value))
+  summaryInput.addEventListener('input', () => handlers.onSummaryChange(summaryInput.value.trim() === '' ? undefined : summaryInput.value))
   const summaryBar = element('div', 'summary-bar')
   summaryBar.append(summaryInput)
 
