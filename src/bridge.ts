@@ -1,5 +1,5 @@
 import snApi from 'sn-extension-api'
-import { readLanguage, withLanguage } from './languages'
+import { readNoteData, withNoteData } from './note-data'
 import { previewText } from './preview'
 
 export interface NoteUpdate {
@@ -36,7 +36,7 @@ export function connectNote(onUpdate: (update: NoteUpdate) => void): NoteBridge 
   // meta はノートの appData[editorIdentifier]（このプラグインのノートごとのデータ）
   snApi.subscribe((text, meta: unknown) => {
     const locked = isLocked()
-    language = readLanguage(meta)
+    language = readNoteData(meta, 'language')
     if (text === current) {
       onUpdate({ language, locked })
     } else {
@@ -52,8 +52,8 @@ export function connectNote(onUpdate: (update: NoteUpdate) => void): NoteBridge 
   const send = (text: string) => {
     // setter がその場で送るので、preview は先に入れる。入れないと sn-extension-api が本文の先頭から自前の文を作る
     snApi.preview = previewText(text)
-    const languageStale = readLanguage(snApi.meta) !== language
-    if (languageStale) snApi.meta = withLanguage(snApi.meta, language)
+    const languageStale = readNoteData(snApi.meta, 'language') !== language
+    if (languageStale) snApi.meta = withNoteData(snApi.meta, 'language', language)
     if (!languageStale || snApi.text !== text) snApi.text = text
   }
 
