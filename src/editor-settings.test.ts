@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// エディタ（createEditor の setIndent）が、選んだ字下げの設定で字下げし、タブを選んだ幅で見せることを確かめる
+// エディタ（createEditor の setIndent・setWrap）が、選んだ字下げの設定で字下げし、タブを選んだ幅で見せ、長い行を折り返すかを切り替えることを確かめる
 import { afterEach, describe, expect, it } from 'vitest'
 import { indentMore } from '@codemirror/commands'
 import { EditorView } from '@codemirror/view'
@@ -41,5 +41,17 @@ describe('setIndent', () => {
     const { editor } = create('  x\n\ty')
     editor.setIndent({ unit: 'tab', width: 4 })
     expect(editor.text).toBe('  x\n\ty')
+  })
+})
+
+describe('setWrap', () => {
+  it('長い行を折り返すかを切り替える', () => {
+    const { editor, view } = create('x')
+    const wrapping = () => view.contentDOM.classList.contains('cm-lineWrapping')
+    expect(wrapping()).toBe(false)
+    editor.setWrap(true)
+    expect(wrapping()).toBe(true)
+    editor.setWrap(false)
+    expect(wrapping()).toBe(false)
   })
 })

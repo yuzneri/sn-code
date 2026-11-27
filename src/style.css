@@ -90,6 +90,11 @@ body {
   background: var(--sn-stylekit-contrast-background-color);
 }
 
+.tool-button[aria-pressed='true'] {
+  background: var(--sn-stylekit-contrast-background-color);
+  color: var(--sn-stylekit-info-color);
+}
+
 .tool-button:disabled {
   opacity: 0.35;
   cursor: default;

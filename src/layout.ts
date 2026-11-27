@@ -1,6 +1,6 @@
 import { indentLess, indentMore, redo, undo } from '@codemirror/commands'
 import type { Command } from '@codemirror/view'
-import { Check, ClipboardPaste, Copy, createElement, ListIndentDecrease, ListIndentIncrease, Redo2, Search, Undo2, type IconNode } from 'lucide'
+import { Check, ClipboardPaste, Copy, createElement, ListIndentDecrease, ListIndentIncrease, Redo2, Search, TextWrap, Undo2, type IconNode } from 'lucide'
 import { copyText } from './copy'
 import { element } from './dom'
 import { INDENT_WIDTHS, type Indent } from './indent'
@@ -21,6 +21,8 @@ export interface Layout {
   setLanguage(name: string | undefined): void
   /** 字下げの選択に、今の字下げの設定を出す */
   setIndent(indent: Indent): void
+  /** 折り返しのボタンに、今の折り返しの状態を出す */
+  setWrap(wrap: boolean): void
   /** 概要の欄に、ノートの概要を出す。undefined なら空にする */
   setSummary(summary: string | undefined): void
   /** バーの下に短いメッセージ（エラーなど）をしばらく出す */
@@ -40,12 +42,14 @@ export interface LayoutHandlers {
   onPaste(text: string): void
   /** 字下げの設定が選ばれた */
   onIndentChange(indent: Indent): void
+  /** 折り返しのボタンが押された。wrap は押した後の状態 */
+  onWrapChange(wrap: boolean): void
   /** 概要の欄が書き換えられた（1 文字ごと）。空白だけなら undefined（概要なし。一覧にはコードの先頭を出す） */
   onSummaryChange(summary: string | undefined): void
 }
 
 /**
- * 上部のバー（左から全部コピーと貼り付け、編集と検索のボタン、右端に字下げと言語の選択）と、その下の概要の欄とエディタの場所を作る。
+ * 上部のバー（左から全部コピーと貼り付け、編集と検索のボタン、右端に字下げの選択と折り返しのボタンと言語の選択）と、その下の概要の欄とエディタの場所を作る。
  * 貼り付けのボタンは、クリップボードを読めない環境（paste.ts）では出さない
  */
 export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layout {
@@ -72,7 +76,9 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
   indentSelect.addEventListener('change', () => handlers.onIndentChange(parseIndentValue(indentSelect.value)))
   // 言語の選択と並べて見せるが、狭い画面では編集のボタンと一緒に横にスクロールさせ、言語の選択の位置を変えない
   const viewSettings = element('div', 'view-settings')
-  viewSettings.append(indentSelect)
+  // ロック中も無効にしない。ロックしたノートの長い行を読むのに要る（保存するかは main が決める）
+  const wrapButton = toolButton(TextWrap, 'Soft wrap', () => handlers.onWrapChange(wrapButton.getAttribute('aria-pressed') !== 'true'))
+  viewSettings.append(indentSelect, wrapButton)
   editBar.append(...editButtons, element('span', 'separator'), searchButton, viewSettings)
 
   const languageSelect = element('select', 'language-select')
@@ -141,6 +147,9 @@ export function createLayout(root: HTMLElement, handlers: LayoutHandlers): Layou
     },
     setIndent(indent) {
       indentSelect.value = indentValue(indent)
+    },
+    setWrap(wrap) {
+      wrapButton.setAttribute('aria-pressed', String(wrap))
     },
     setSummary(summary) {
       summaryInput.value = summary ?? ''

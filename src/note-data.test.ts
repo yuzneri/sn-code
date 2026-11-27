@@ -3,14 +3,15 @@ import { changedNoteData, readNoteData, withNoteData } from './note-data'
 
 describe('readNoteData', () => {
   it('ノートごとのデータから、このプラグインの値を読む', () => {
-    expect(readNoteData({ language: 'Python', summary: 'fib', indent: { unit: 'space', width: 4 }, other: 1 })).toEqual({
+    expect(readNoteData({ language: 'Python', summary: 'fib', indent: { unit: 'space', width: 4 }, wrap: false, other: 1 })).toEqual({
       language: 'Python',
       summary: 'fib',
       indent: { unit: 'space', width: 4 },
+      wrap: false,
     })
   })
 
-  it.each([[undefined], [null], ['Python'], [{}], [{ language: 1 }]])('形が違う値は読まない（%j）', (data) => {
+  it.each([[undefined], [null], ['Python'], [{}], [{ language: 1 }], [{ wrap: 'true' }]])('形が違う値は読まない（%j）', (data) => {
     expect(readNoteData(data)).toEqual({})
   })
 })

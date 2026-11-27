@@ -8,6 +8,8 @@ export interface NoteData {
   summary?: string
   /** 字下げの設定。未設定なら本文から推す（保存はしない） */
   indent?: Indent
+  /** 長い行を折り返すか。未設定なら折り返さない */
+  wrap?: boolean
 }
 
 type NoteDataKey = keyof NoteData
@@ -17,6 +19,7 @@ const readers: { [K in NoteDataKey]-?: (value: unknown) => NoteData[K] } = {
   language: readString,
   summary: readString,
   indent: readIndent,
+  wrap: readBoolean,
 }
 
 const noteDataKeys = Object.keys(readers) as NoteDataKey[]
@@ -55,6 +58,10 @@ function toJson(value: unknown): string | undefined {
 
 function readString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
+}
+
+function readBoolean(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined
 }
 
 function asRecord(data: unknown): Record<string, unknown> {

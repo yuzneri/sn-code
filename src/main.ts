@@ -11,6 +11,8 @@ let editor: CodeEditor | undefined
 let layout: Layout | undefined
 // 表示している字下げの設定。未設定のノートで推した値を、打っている間は変えずに使い続けるために持つ
 let shownIndent: Indent | undefined
+// ロック中に切り替えた折り返し。ロックしたノートは保存できない（SN が警告を出して捨てる）ので、ロック中の表示にだけ使う
+let lockedWrap: boolean | undefined
 
 // エディタは最初のノートを受け取ってから作る。受け取る前に入力されると、sn-extension-api がノートのない状態で保存しようとして例外を投げる
 const bridge = connectNote((update) => {
@@ -20,6 +22,8 @@ const bridge = connectNote((update) => {
     layout.setLanguage(update.language)
     layout.setSummary(update.summary)
     showIndent(update.text !== undefined)
+    if (!update.locked) lockedWrap = undefined
+    showWrap()
     return
   }
   layout = createLayout(app, {
@@ -41,6 +45,11 @@ const bridge = connectNote((update) => {
       bridge.saveData({ indent })
       showIndent(false)
     },
+    onWrapChange(wrap) {
+      if (bridge.locked) lockedWrap = wrap
+      else bridge.saveData({ wrap })
+      showWrap()
+    },
   })
   layout.setLocked(update.locked)
   layout.setLanguage(update.language)
@@ -58,6 +67,7 @@ const bridge = connectNote((update) => {
     },
   })
   showIndent(true)
+  showWrap()
 })
 
 /**
@@ -71,6 +81,14 @@ function showIndent(redetect: boolean): void {
   shownIndent = indent
   editor.setIndent(indent)
   layout.setIndent(indent)
+}
+
+/** 折り返すかをエディタとボタンに反映する。未設定なら折り返さない（ロック中に切り替えていれば、その値） */
+function showWrap(): void {
+  if (!editor || !layout) return
+  const wrap = (bridge.locked ? lockedWrap : undefined) ?? bridge.data.wrap ?? false
+  editor.setWrap(wrap)
+  layout.setWrap(wrap)
 }
 
 /** ノートの言語を変え、ハイライトと言語の選択の表示をそろえて保存する。undefined は Plain text */

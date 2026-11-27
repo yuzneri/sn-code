@@ -28,6 +28,8 @@ export interface CodeEditor {
   toggleSearch(): void
   /** これから打つ字下げとタブの見た目の幅を変える。すでにある字下げは書き換えない */
   setIndent(indent: Indent): void
+  /** 長い行を折り返すか（折り返さなければ横にスクロールする） */
+  setWrap(wrap: boolean): void
   /** text を選択範囲に（選んでいなければカーソルの位置に）貼り付ける。キーボードでの貼り付けと同じ編集として扱う。ロック中は何もしない */
   paste(text: string): void
 }
@@ -41,11 +43,12 @@ export interface EditorHandlers {
   onPasted(intoEmpty: boolean): void
 }
 
-/** コードを編集するエディタ。行番号を付け、長い行は折り返さずに横にスクロールする */
+/** コードを編集するエディタ。行番号を付け、長い行は既定では折り返さずに横にスクロールする（setWrap で折り返す） */
 export function createEditor(parent: HTMLElement, initial: EditorUpdate, handlers: EditorHandlers): CodeEditor {
   const lock = new Compartment()
   const languageSlot = new Compartment()
   const indentSlot = new Compartment()
+  const wrapSlot = new Compartment()
   const view = new EditorView({
     parent,
     state: EditorState.create({
@@ -54,6 +57,7 @@ export function createEditor(parent: HTMLElement, initial: EditorUpdate, handler
         lock.of(lockExtension(initial.locked)),
         languageSlot.of([]),
         indentSlot.of([]),
+        wrapSlot.of([]),
         history(),
         // Tab で字下げする。キーボードだけで抜けるには Esc の後に Tab（CodeMirror の既定の動作）
         keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
@@ -124,6 +128,9 @@ export function createEditor(parent: HTMLElement, initial: EditorUpdate, handler
     },
     setIndent(indent) {
       view.dispatch({ effects: indentSlot.reconfigure(indentExtension(indent)) })
+    },
+    setWrap(wrap) {
+      view.dispatch({ effects: wrapSlot.reconfigure(wrap ? EditorView.lineWrapping : []) })
     },
     paste(text) {
       // クリップボードを読む（確認を待つ）間にロックされることがある。CodeMirror 自身の貼り付けも readOnly を確かめる

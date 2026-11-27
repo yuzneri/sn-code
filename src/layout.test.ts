@@ -21,6 +21,7 @@ function create(text = 'code') {
     onPaste: vi.fn(),
     onSummaryChange: vi.fn(),
     onIndentChange: vi.fn(),
+    onWrapChange: vi.fn(),
   } satisfies LayoutHandlers
   const layout = createLayout(root, handlers)
   const select = root.querySelector<HTMLSelectElement>('select[aria-label="Language"]')!
@@ -203,5 +204,24 @@ describe('字下げの選択', () => {
     expect(handlers.onIndentChange).toHaveBeenLastCalledWith({ unit: 'tab', width: 8 })
     layout.setIndent({ unit: 'space', width: 4 })
     expect(indent.selectedOptions[0].text).toBe('Spaces: 4')
+  })
+})
+
+describe('折り返しのボタン', () => {
+  it('押すと押した後の状態を渡し、今の状態を押されているかで表示する', () => {
+    const { layout, handlers, button } = create()
+    layout.setWrap(false)
+    button('Soft wrap').click()
+    expect(handlers.onWrapChange).toHaveBeenLastCalledWith(true)
+    layout.setWrap(true)
+    expect(button('Soft wrap').getAttribute('aria-pressed')).toBe('true')
+    button('Soft wrap').click()
+    expect(handlers.onWrapChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('ロック中も押せる（ロックしたノートの長い行を読むため）', () => {
+    const { layout, button } = create()
+    layout.setLocked(true)
+    expect(button('Soft wrap').disabled).toBe(false)
   })
 })
