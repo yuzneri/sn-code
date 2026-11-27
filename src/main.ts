@@ -2,17 +2,14 @@ import 'sn-extension-api/dist/sn.min.css'
 import './style.css'
 import { connectNote } from './bridge'
 import { detectLanguage } from './detect'
-import { detectIndent, type Indent } from './indent'
 import { createEditor, type CodeEditor } from './editor'
 import { createLayout, type Layout } from './layout'
+import { createViewSettings } from './view-settings'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 let editor: CodeEditor | undefined
 let layout: Layout | undefined
-// 表示している字下げの設定。未設定のノートで推した値を、打っている間は変えずに使い続けるために持つ
-let shownIndent: Indent | undefined
-// ロック中に切り替えた折り返し。ロックしたノートは保存できない（SN が警告を出して捨てる）ので、ロック中の表示にだけ使う
-let lockedWrap: boolean | undefined
+const viewSettings = createViewSettings()
 
 // エディタは最初のノートを受け取ってから作る。受け取る前に入力されると、sn-extension-api がノートのない状態で保存しようとして例外を投げる
 const bridge = connectNote((update) => {
@@ -22,7 +19,7 @@ const bridge = connectNote((update) => {
     layout.setLanguage(update.language)
     layout.setSummary(update.summary)
     showIndent(update.text !== undefined)
-    if (!update.locked) lockedWrap = undefined
+    if (!update.locked) viewSettings.unlocked()
     showWrap()
     return
   }
@@ -46,7 +43,7 @@ const bridge = connectNote((update) => {
       showIndent(false)
     },
     onWrapChange(wrap) {
-      if (bridge.locked) lockedWrap = wrap
+      if (bridge.locked) viewSettings.wrapWhileLocked(wrap)
       else bridge.saveData({ wrap })
       showWrap()
     },
@@ -70,23 +67,18 @@ const bridge = connectNote((update) => {
   showWrap()
 })
 
-/**
- * ノートの字下げの設定をエディタと選択に反映する。未設定なら本文から推す（保存はしない）。
- * 推し直すのは redetect のとき（開いたとき・外から本文が変わったとき・空のノートに貼り付けたとき）だけ。
- * 打つたびに推し直すと、入力の途中で字下げの単位が変わってしまう
- */
+/** 字下げの設定をエディタと選択に反映する。redetect は、未設定のノートで本文から推し直すか（開いたとき・外から本文が変わったとき・空のノートに貼り付けたとき） */
 function showIndent(redetect: boolean): void {
   if (!editor || !layout) return
-  const indent = bridge.data.indent ?? (redetect || !shownIndent ? detectIndent(editor.text) : shownIndent)
-  shownIndent = indent
+  const indent = viewSettings.indent(bridge.data.indent, editor.text, redetect)
   editor.setIndent(indent)
   layout.setIndent(indent)
 }
 
-/** 折り返すかをエディタとボタンに反映する。未設定なら折り返さない（ロック中に切り替えていれば、その値） */
+/** 折り返すかをエディタとボタンに反映する */
 function showWrap(): void {
   if (!editor || !layout) return
-  const wrap = (bridge.locked ? lockedWrap : undefined) ?? bridge.data.wrap ?? false
+  const wrap = viewSettings.wrap(bridge.data.wrap, bridge.locked)
   editor.setWrap(wrap)
   layout.setWrap(wrap)
 }
